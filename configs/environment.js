@@ -19,3 +19,15 @@ export function loadCredentials() {
   }
   return { email, password };
 }
+
+// Отдельный учебный аккаунт для сценариев, которые меняют серверное состояние.
+// История просмотров хранится на сервере, поэтому такие тесты не должны делить
+// аккаунт с ручными проверками и с остальными наборами тестов.
+export function loadSecondCredentials() {
+  const email = process.env.E2E_SECOND_USER_EMAIL?.trim();
+  const password = process.env.E2E_SECOND_USER_PASSWORD;
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !password) {
+    throw new Error('Заполните E2E_SECOND_USER_EMAIL и E2E_SECOND_USER_PASSWORD второго учебного аккаунта в .env');
+  }
+  return { email, password };
+}
