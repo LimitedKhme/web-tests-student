@@ -8,6 +8,7 @@ blob-report/
 .auth/
 storageState*.json
 playwright/.auth/
+playwright/.cache/
 .DS_Store
 *.log
 *.zip

@@ -1,12 +1,9 @@
-import { test, expect } from '../../fixtures/auth.fixture.js';
+import { test, expect } from '../../fixtures/advertisements.fixture.js';
 import { MainPage } from '../../pages/mainPage.js';
 import { RecentlyViewedPage } from '../../pages/recentlyViewedPage.js';
 import { loadSecondCredentials } from '../../configs/environment.js';
-import {
-  clearHistory,
-  createAdvertisement,
-  deleteAdvertisement,
-} from '../../helpers/recentlyViewed.js';
+import { login } from '../../helpers/auth.js';
+import { historyAdvertisementData } from '../../helpers/recentlyViewed.js';
 
 // Цена в карточке выводится с разделителем разрядов: 4321 -> “4 321 ₽”.
 // Разделителем может быть обычный или неразрывный пробел, поэтому проверяем шаблоном.
@@ -15,38 +12,22 @@ function pricePattern(price) {
   return new RegExp(`${grouped}\\s*₽`);
 }
 
-// Сценарий меняет серверное состояние аккаунта, поэтому работает под отдельным
-// учебным пользователем и убирает за собой данные.
 test.describe('Недавно просмотренные', () => {
-  let credentials;
-  let advertisement;
-
-  test.beforeEach(async ({ request }) => {
-    credentials = loadSecondCredentials();
-    // Предусловие: история пуста, объявление A существует.
-    await clearHistory(request, credentials);
-    advertisement = await createAdvertisement(request, credentials);
+  // Второй продавец нужен только для API. В браузере историю проверяет гость.
+  test.use({
+    sellerAuth: async ({}, use) => {
+      await use(await login(loadSecondCredentials()));
+    },
   });
 
-  test.afterEach(async ({ request }) => {
-    // Уборка выполняется и при падении теста.
-    if (advertisement) {
-      await deleteAdvertisement(request, credentials, advertisement.id).catch((error) => {
-        console.warn('Не удалось удалить объявление после теста:', error.message);
-      });
-    }
-    await clearHistory(request, credentials).catch((error) => {
-      console.warn('Не удалось очистить историю после теста:', error.message);
-    });
-  });
-
-  test('Очистка истории просмотров', async ({ authedSecondPage: page }) => {
+  test('Очистка истории просмотров', async ({ page, advertisements }) => {
+    const advertisement = await advertisements.create(historyAdvertisementData());
     const mainPage = new MainPage(page);
     const historyPage = new RecentlyViewedPage(page);
     const advertisementUrl = new RegExp(`/advertisements/${advertisement.id}$`);
 
-    // Шаг 1. Пустая история.
-    // TODO: точный текст заглушки подтвердить у преподавателя.
+    // Новый гостевой контекст: истории ещё нет.
+    await mainPage.open();
     await mainPage.openRecentlyViewed();
     await expect(page).toHaveURL(/\/recently-viewed$/);
     await expect(historyPage.cards).toHaveCount(0);
@@ -56,6 +37,7 @@ test.describe('Недавно просмотренные', () => {
     // Шаг 2. Добавление после просмотра.
     await mainPage.openCatalog();
     await expect(page).toHaveURL(/\/$/);
+    await mainPage.search(advertisement.title);
     await mainPage.openAdvertisement(advertisement.title);
     await expect(page).toHaveURL(advertisementUrl);
 
@@ -83,7 +65,6 @@ test.describe('Недавно просмотренные', () => {
     await expect(historyPage.cards).toHaveCount(1);
 
     // Шаг 3. Очистка.
-    // Если по согласованному требованию появится подтверждение, шаг дополнится его принятием.
     await historyPage.clear();
     await expect(historyPage.cards).toHaveCount(0);
     await expect(historyPage.emptyState).toBeVisible();
@@ -92,6 +73,7 @@ test.describe('Недавно просмотренные', () => {
     // Шаг 4. Повторный просмотр после очистки.
     await mainPage.openCatalog();
     await expect(page).toHaveURL(/\/$/);
+    await mainPage.search(advertisement.title);
     await mainPage.openAdvertisement(advertisement.title);
     await expect(page).toHaveURL(advertisementUrl);
 
